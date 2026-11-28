@@ -52,7 +52,11 @@ jobs:
         working-directory: ${{ env.QUARANTINE_REPO_PATH }}
         run: |
           git pull --ff-only
-          needs_oidc="$(yq eval '.apps[] | select(.name == "${{ inputs.app }}") | .needs_oidc' catalog.yaml)"
+          # An organization's own apps live in catalog.org.yaml, next to
+          # the shared ones in catalog.yaml. Read both when the second exists.
+          catalogs=(catalog.yaml)
+          [ -f catalog.org.yaml ] && catalogs+=(catalog.org.yaml)
+          needs_oidc="$(yq eval-all '.apps[] | select(.name == "${{ inputs.app }}") | .needs_oidc' "${catalogs[@]}")"
           echo "needs_oidc=${needs_oidc}" >> "$GITHUB_OUTPUT"
 
       # Same install step as pr-sandbox-up.yml/deploy-app.yml — keep all
