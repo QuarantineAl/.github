@@ -75,7 +75,11 @@ jobs:
         run: |
           compose_files=(-f "apps/first-party/${{ inputs.app }}/compose.yaml")
           if [[ "${{ steps.oidc.outputs.needs_oidc }}" == "true" ]]; then
-            compose_files+=(-f "infra/edge/oauth2-proxy/compose.yaml")
+            # Newer core releases no longer ship this file: add it only
+            # when the checkout has it.
+            if [ -f infra/edge/oauth2-proxy/compose.yaml ]; then
+              compose_files+=(-f "infra/edge/oauth2-proxy/compose.yaml")
+            fi
           fi
 
           docker compose \
