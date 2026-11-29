@@ -56,7 +56,8 @@ jobs:
         id: oidc
         working-directory: ${{ env.QUARANTINE_REPO_PATH }}
         run: |
-          git pull --ff-only
+          # The host's platform checkout is used as it is: only a platform
+          # deploy updates it (see deploy-app.yml).
           # An organization's own apps live in catalog.org.yaml, next to
           # the shared ones in catalog.yaml. Read both when the second exists.
           catalogs=(catalog.yaml)
