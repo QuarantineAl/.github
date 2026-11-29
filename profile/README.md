@@ -30,6 +30,8 @@ quarantine start
 
 `init` asks for your domain, environment and Cloudflare token. `start` brings everything up and is safe to re-run. See the [platform README](https://github.com/QuarantineAl/platform) for prerequisites and flags.
 
+Setting it up for your own organization, with a private repository and your own dev and prod servers? Follow [Use the platform for your organization](https://github.com/QuarantineAl/platform/blob/main/docs/site/guides/organizations/start.md).
+
 ## What's inside
 
 | Layer | Tool | Why |

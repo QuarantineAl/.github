@@ -55,11 +55,17 @@ Keep it under ~72 characters. Use the body to explain *why* when it isn't obviou
 - Update documentation in the same PR when behavior changes.
 - CI must pass before merge. On platform that means `lint-and-validate` (shellcheck plus `docker compose config` across every profile) and `verify-secrets-encrypted`.
 
+## Who owns what
+
+The platform's code lives in [QuarantineAl/platform](https://github.com/QuarantineAl/platform). An organization that runs the platform keeps its own private repository, made from a platform release; [Use the platform for your organization](https://github.com/QuarantineAl/platform/blob/main/docs/site/guides/organizations/start.md) shows how.
+
+The rule: in an organization's repository, change only the files that are the organization's (`environments/`, `catalog.org.yaml`, `apps/first-party/`, `extensions/`, `.sops.yaml` and `.github/workflows/deploy.yml`). Everything else is the platform's. To change it, open a pull request on QuarantineAl/platform and take the next release. [What is yours and what is the platform's](https://github.com/QuarantineAl/platform/blob/main/docs/site/guides/organizations/what-goes-where.md) has the full list.
+
 ## Platform conventions
 
 A few rules that keep the stack consistent:
 
-- **Apps come from the catalog.** Every deployable app has an entry in `catalog.yaml` and a compose fragment under `apps/first-party/` or `apps/third-party/`. Add a new one with `scripts/new-app.sh` (see `docs/adding-an-app.md`), then switch it on per environment with `quarantine app add`.
+- **Apps come from the catalog.** Every deployable app has a catalog entry and a compose fragment: the platform's shared apps in `catalog.yaml` and `apps/third-party/`, an organization's own apps in `catalog.org.yaml` and `apps/first-party/`. Add a new one with `scripts/new-app.sh` (see `docs/adding-an-app.md`), then switch it on per environment with `quarantine app add`.
 - **Routing**: expose services through Traefik labels on the shared `edge` network. Never publish host ports directly (Traefik itself is the only exception).
 - **Databases**: set `needs_db: true` and use the shared PostgreSQL instance rather than adding a database container per app.
 - **Sign-in**: set `needs_oidc: true` and let the platform create the Zitadel client. Apps without native OIDC sit behind their own oauth2-proxy instance.
