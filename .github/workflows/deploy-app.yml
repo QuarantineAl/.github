@@ -7,6 +7,12 @@ name: Deploy app (reusable)
 # the runner host — see platform/install.sh). Runs on the shared,
 # ephemeral, trusted-only runner pool — never for untrusted/fork-PR code.
 #
+# It uses that checkout as it is and never updates it. Only the platform's
+# own "Deploy platform" workflow moves it, so platform changes reach an
+# environment only when that environment's platform is deployed (prod is
+# deployed by hand). An app whose compose.yaml changed in the platform repo
+# gets the change with the next platform deploy, not with its own.
+#
 # Works for any number of images: pass `images` (see that input). The
 # default is the backend + frontend pair lazzaretto and wishora use.
 
@@ -160,8 +166,8 @@ jobs:
       # ${{ env.QUARANTINE_REPO_PATH }}. Writing a fresh SHA on every deploy
       # would leave that file permanently modified there, so the moment anyone
       # commits a manifest change upstream — adding an app, as SearXNG did —
-      # the `git pull --ff-only` above aborts on the conflict and an unrelated
-      # repo's deploy fails. Recording the environment tag keeps the write
+      # the next platform deploy's `git merge` conflicts and fails.
+      # Recording the environment tag keeps the write
       # idempotent and the tree clean.
       #
       # The cost is that a later `quarantine start` reconciles the shared
@@ -193,7 +199,7 @@ jobs:
         env:
           QUARANTINE_CONFIG_FILE: /opt/quarantine/quarantine.yaml
         run: |
-          git pull --ff-only
+          # No `git pull` here: see the note at the top of this file.
           ./bin/quarantine app add ${{ inputs.app }} --version ${{ inputs.environment }}
           # `app add` only edits this host's checkout. If the entry wasn't
           # committed yet, the checkout is now dirty and Deploy platform will
@@ -274,7 +280,7 @@ jobs:
       # Unlike the manifest, tenant.conf lives OUTSIDE the repo (under
       # $QUARANTINE_TENANTS_DIR, see the provisioner's header), so writing a
       # new SHA here every deploy dirties no git-tracked file and cannot
-      # break the next `git pull --ff-only`. It also survives: nothing
+      # block the next platform deploy. It also survives: nothing
       # reconciles tenants back to a floating tag the way `quarantine start`
       # would for the shared instance, so a tenant stays on the exact build
       # it was given until something upgrades it. `tenant list` reports it
@@ -382,8 +388,8 @@ jobs:
           The first two pin and apply the shared instance; the third rolls the
           per-tenant instances, which sit outside \`start\`'s reconciliation
           loop — drop it if this app has no tenants. Note that \`app add\` edits
-          the tracked manifest, so commit it or the next deploy's \`git pull\`
-          may conflict.
+          the tracked manifest, so commit it, or the next platform deploy
+          can fail on it.
 
           ---
 
