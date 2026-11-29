@@ -155,7 +155,11 @@ jobs:
             # instance (SUBDOMAIN-templated) comes up and tears down
             # together with the app's own containers, scoped to the same
             # `--project-name`.
-            compose_files+=(-f "infra/edge/oauth2-proxy/compose.yaml")
+            # Newer core releases no longer ship this file: add it only
+            # when the checkout has it.
+            if [ -f infra/edge/oauth2-proxy/compose.yaml ]; then
+              compose_files+=(-f "infra/edge/oauth2-proxy/compose.yaml")
+            fi
           fi
 
           # --env-file: without it, ${OIDC_CLIENT_ID_<APP>}/${OIDC_CLIENT_SECRET_<APP>}/
