@@ -74,7 +74,7 @@ A few rules that keep the stack consistent:
 
 ## Deploying from an app repo
 
-App repos deploy through GitHub Actions on the org's self-hosted runners (`[self-hosted, quarantine-dev]` or `quarantine-prod`). This repo hosts the shared, reusable workflows for that; see the [README](README.md) for what each one does and how to call it.
+App repos deploy through GitHub Actions on the org's self-hosted runners (`[self-hosted, quarantine-dev]` or `quarantine-prod`). This repo hosts the shared, reusable workflows for that; see the [README](README.md) for what each one does and how to call it. They call the platform's own workflows, which run the `quarantine` command of the release the server runs (`/opt/quarantine/core/current`). They never pull or commit the org's files on the server. The only file they touch is the app's entry in `environments/<env>/manifest.yaml`.
 
 ## Reporting security issues
 

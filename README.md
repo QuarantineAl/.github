@@ -8,12 +8,14 @@ Org-wide files for [QuarantineAl](https://github.com/QuarantineAl):
 
 ## Reusable workflows
 
-All three run on the org's self-hosted runners. Each environment has its own pool: `[self-hosted, quarantine-dev]` and `[self-hosted, quarantine-prod]`. They work against the platform checkout at `/opt/quarantine/repo` on the runner's host, so the app must already have an entry in platform's `catalog.yaml`. Never call them for untrusted or fork-PR code.
+Each of the three is a thin wrapper. It calls the workflow of the same name in [QuarantineAl/platform](https://github.com/QuarantineAl/platform/tree/main/.github/workflows), at the platform release the servers run, and passes every input through. App repos keep calling the files here, so they never need to change.
+
+The platform's workflows run on the org's self-hosted runners. Each environment has its own pool: `[self-hosted, quarantine-dev]` and `[self-hosted, quarantine-prod]`. On the server they run the `quarantine` command of the release in `/opt/quarantine/core/current` (`quarantine app deploy`, `quarantine sandbox up` and `down`). That command reads the org's files in `/opt/quarantine/org`, so the app must already be in the catalog (`catalog.org.yaml` for the org's own apps). Never call them for untrusted or fork-PR code.
 
 | Workflow | When to call it | What it does |
 |---|---|---|
 | [`deploy-app.yml`](.github/workflows/deploy-app.yml) | After a merge to a deploy branch | Builds the app's images, pushes them to GHCR tagged with the environment and the commit SHA, and brings the app up pinned to that SHA. Optionally rolls per-tenant instances (`upgrade_tenants`) and publishes a CalVer release on the calling repo (`create_release`). |
-| [`pr-sandbox-up.yml`](.github/workflows/pr-sandbox-up.yml) | On PR opened, synchronize or reopened | Builds a `pr-<n>` image and starts an isolated sandbox at `pr-<n>-<app>`. For OIDC apps it also starts that sandbox's oauth2-proxy and registers its redirect URI in Zitadel. |
+| [`pr-sandbox-up.yml`](.github/workflows/pr-sandbox-up.yml) | On PR opened, synchronize or reopened | Builds images tagged `pr-<n>` and the commit SHA, starts an isolated sandbox at `pr-<n>-<app>` from the SHA image, and comments its link on the PR. For OIDC apps it also starts that sandbox's oauth2-proxy and registers its redirect URI in Zitadel. |
 | [`pr-sandbox-down.yml`](.github/workflows/pr-sandbox-down.yml) | On PR closed | Removes the sandbox and its volumes, then deregisters its redirect URI. |
 
 The caller decides the environment. A typical setup sends PRs against `develop` to dev and PRs against `main` to prod:
@@ -30,10 +32,12 @@ jobs:
     secrets: inherit
 ```
 
-`deploy-app.yml` assumes a two-image app (backend + frontend), which is lazzaretto's shape. Lazzaretto is the only caller today. Other apps deploy with their own inline jobs on the same runner pool.
+By default `deploy-app.yml` and `pr-sandbox-up.yml` build two images, `backend` and `frontend` (the shape of lazzaretto and wishora). An app with another shape passes `images`, for example `'[{"name": ""}]'` for one image built from the repo root.
 
 See platform's [`docs/runners-and-sandboxing.md`](https://github.com/QuarantineAl/platform/blob/main/docs/runners-and-sandboxing.md) for the full runner and sandbox model.
 
 ## Changing a workflow
 
 Callers pin `@main`, so a merge here takes effect on every caller's next run. Test a change by pointing one caller at your branch (`@your-branch`) first.
+
+What the workflows do lives in the platform, not here. To change it, change the platform and take its next release. The version in each `uses: QuarantineAl/platform/...@v<version>` line must match `core.version` in QuarantineAl/platform-quarantine's `quarantine.yaml`. When the servers move to a new release, update all three files here to the same version.

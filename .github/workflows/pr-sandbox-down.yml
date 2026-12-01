@@ -1,30 +1,14 @@
 name: PR sandbox down (reusable)
 
-# Called on pull_request closed (merged or not — a closed PR's sandbox is
-# equally useless either way). Tears down the isolated Compose project;
-# volumes go with it (-v), since this is throwaway per-PR state, not data
-# worth retaining.
+# App repos call this when a pull request is closed (merged or not). It
+# does no work itself: it passes everything on to the platform's own
+# pr-sandbox-down.yml, at the platform release the servers run. That
+# workflow runs `quarantine sandbox down` on the server's runner, which
+# deletes the preview's containers and volumes, then its sign-in redirect.
 #
-# If <app>'s catalog.yaml entry has needs_oidc: true, this also deregisters
-# the PR's own redirect URI from the app's shared Zitadel Application via
-# `quarantine app remove-redirect` (platform/bin/quarantine), and tears down
-# that PR's own oauth2-proxy-<app> instance (infra/edge/oauth2-proxy/
-# compose.yaml) alongside the app's containers, in the same compose
-# invocation — see pr-sandbox-up.yml's matching comment. Teardown of the
-# actual containers/volumes always runs first, deregistration second and
-# best-effort: a failed Zitadel call shouldn't leave a PR sandbox's
-# containers running, but a successful teardown with a failed
-# deregistration still fails the job loudly (a stale redirect URI left on
-# the shared Application, worth someone noticing — not a real
-# vulnerability, just dead config, but not silently swallowed either).
-#
-# Driven entirely by catalog.yaml's own needs_oidc flag, not a hardcoded
-# app name — a future PR-sandboxed app gets this for free with no edit
-# here, same as pr-sandbox-up.yml.
-#
-# Does not touch Postgres reap-mode provisioning — that's a separate,
-# still-missing capability (see platform/docs/runners-and-sandboxing.md),
-# unrelated to the OIDC redirect-URI handling above.
+# The version in `uses:` below must match core.version in
+# QuarantineAl/platform-quarantine's quarantine.yaml. When the servers move
+# to a new platform release, change it here too.
 
 on:
   workflow_call:
@@ -40,61 +24,10 @@ on:
         required: true
         type: string
 
-env:
-  QUARANTINE_REPO_PATH: /opt/quarantine/repo
-
 jobs:
   down:
-    timeout-minutes: 15
-    # Up and down for the same PR never run at the same time.
-    concurrency:
-      group: sandbox-${{ inputs.app }}-${{ inputs.pr_number }}
-      cancel-in-progress: false
-    runs-on: [self-hosted, "quarantine-${{ inputs.environment }}"]
-    steps:
-      - name: Check whether this app needs OIDC
-        id: oidc
-        working-directory: ${{ env.QUARANTINE_REPO_PATH }}
-        run: |
-          # The host's platform checkout is used as it is: only a platform
-          # deploy updates it (see deploy-app.yml).
-          # An organization's own apps live in catalog.org.yaml, next to
-          # the shared ones in catalog.yaml. Read both when the second exists.
-          catalogs=(catalog.yaml)
-          [ -f catalog.org.yaml ] && catalogs+=(catalog.org.yaml)
-          needs_oidc="$(yq eval-all '.apps[] | select(.name == "${{ inputs.app }}") | .needs_oidc' "${catalogs[@]}")"
-          echo "needs_oidc=${needs_oidc}" >> "$GITHUB_OUTPUT"
-
-      # Same install step as pr-sandbox-up.yml/deploy-app.yml — keep all
-      # three in lockstep on version/checksums.
-      - name: Install quarantine CLI dependencies
-        if: steps.oidc.outputs.needs_oidc == 'true'
-        uses: QuarantineAl/.github/.github/actions/install-quarantine-deps@main
-
-      - name: Tear down the sandbox
-        working-directory: ${{ env.QUARANTINE_REPO_PATH }}
-        run: |
-          compose_files=(-f "apps/first-party/${{ inputs.app }}/compose.yaml")
-          if [[ "${{ steps.oidc.outputs.needs_oidc }}" == "true" ]]; then
-            # Newer core releases no longer ship this file: add it only
-            # when the checkout has it.
-            if [ -f infra/edge/oauth2-proxy/compose.yaml ]; then
-              compose_files+=(-f "infra/edge/oauth2-proxy/compose.yaml")
-            fi
-          fi
-
-          docker compose \
-            --project-name "pr-${{ inputs.pr_number }}-${{ inputs.app }}" \
-            "${compose_files[@]}" \
-            --profile "${{ inputs.app }}" \
-            down -v
-
-      - name: Deregister this PR's OIDC redirect URI
-        if: steps.oidc.outputs.needs_oidc == 'true'
-        working-directory: ${{ env.QUARANTINE_REPO_PATH }}
-        env:
-          QUARANTINE_CONFIG_FILE: /opt/quarantine/quarantine.yaml
-          BASE_DOMAIN: ${{ inputs.environment == 'dev' && 'dev.quarantine.al' || 'quarantine.al' }}
-        run: |
-          ./bin/quarantine app remove-redirect "${{ inputs.app }}" \
-            "https://pr-${{ inputs.pr_number }}-${{ inputs.app }}.${BASE_DOMAIN}/oauth2/callback"
+    uses: QuarantineAl/platform/.github/workflows/pr-sandbox-down.yml@v1.8.0
+    with:
+      app: ${{ inputs.app }}
+      environment: ${{ inputs.environment }}
+      pr_number: ${{ inputs.pr_number }}

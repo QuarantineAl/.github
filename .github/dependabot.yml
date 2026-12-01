@@ -9,3 +9,8 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+    # The platform's workflows must stay at the release the servers run
+    # (core.version in platform-quarantine's quarantine.yaml). Bump them by
+    # hand when the servers move, not when a new tag appears.
+    ignore:
+      - dependency-name: "QuarantineAl/platform*"
