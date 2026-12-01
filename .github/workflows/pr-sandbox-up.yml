@@ -1,41 +1,20 @@
 name: PR sandbox up (reusable)
 
-# Called on pull_request opened/synchronize/reopened. Builds+pushes a
-# pr-<n>-tagged image, then brings up an isolated sandbox directly via
-# `docker compose -p pr-<n>-<app>` — deliberately NOT through `quarantine
-# app add`/manifest.yaml, since a PR sandbox is ephemeral, workflow-driven
-# state, not the environment's committed desired state. The Compose project
-# name is the whole isolation unit (own containers/network/volume) — see
-# platform/docs/runners-and-sandboxing.md.
+# App repos call this when a pull request is opened, pushed to or
+# reopened. It does no work itself: it passes everything on to the
+# platform's own pr-sandbox-up.yml, at the platform release the servers
+# run. That workflow builds and pushes the images, runs `quarantine
+# sandbox up` on the server's runner (a preview at
+# https://pr-<n>-<app>.<domain>), and comments the link on the pull request.
 #
-# Reuses the same catalog compose fragment
-# (apps/first-party/<app>/compose.yaml) as the persistent catalog app, on
-# the `edge` network so Traefik's existing label-based discovery picks it
-# up with no new mechanism. Requires that fragment to template its Host()
-# rules off a SUBDOMAIN var rather than a literal name — see platform's own
-# apps/first-party/lazzaretto/compose.yaml.
+# `uses:` below pins the platform by commit, with the version in a comment
+# after it. They must match core.commit and core.version in
+# QuarantineAl/platform-quarantine's quarantine.yaml. When the servers move
+# to a new platform release, change the commit and the comment together.
 #
-# If <app>'s catalog.yaml entry has needs_oidc: true, this ALSO brings up
-# that app's own oauth2-proxy-<app> instance (infra/edge/oauth2-proxy/
-# compose.yaml — its ${SUBDOMAIN}-templated block, one instance per open PR
-# sandbox) as part of the SAME compose project, and registers this
-# sandbox's own redirect URI on the app's shared Zitadel Application via
-# `quarantine app add-redirect` (platform/bin/quarantine — wraps
-# provisioners/zitadel.sh's flock-serialized read-modify-write, since
-# Zitadel has no per-URI add/remove RPC). This is driven entirely by
-# catalog.yaml's own needs_oidc flag, not a hardcoded app name — a future
-# PR-sandboxed app gets this for free by setting needs_oidc: true and
-# following platform/docs/adding-oidc-to-your-app.md's recipe, with no
-# edit to this workflow.
-#
-# `environment` picks which environment's runner pool/host this sandbox
-# lands on ("dev" or "prod", never anything else) — the caller workflow
-# decides this from the PR's *base* branch (develop -> dev, main -> prod),
-# not from anything in this workflow. dev's sandboxes get hostnames one
-# level below dev.quarantine.al; prod's get hostnames one level below the
-# bare quarantine.al root — both already covered by that environment's own
-# wildcard cert with zero extra DNS/ACME work (see
-# platform/docs/runners-and-sandboxing.md).
+# The caller picks `environment` (dev or prod), usually from the pull
+# request's base branch. The one default that differs from the platform's
+# is `images`: here it is the backend + frontend pair.
 
 on:
   workflow_call:
@@ -59,159 +38,14 @@ on:
         default: '[{"name": "backend", "context": "backend"}, {"name": "frontend", "context": "frontend"}]'
         type: string
 
-env:
-  QUARANTINE_REPO_PATH: /opt/quarantine/repo
-
+# No permissions block: the caller's permissions pass through unchanged.
+# It must grant packages: write and pull-requests: write (for the comment).
 jobs:
   up:
-    timeout-minutes: 30
-    # Up and down for the same PR never run at the same time.
-    concurrency:
-      group: sandbox-${{ inputs.app }}-${{ inputs.pr_number }}
-      cancel-in-progress: false
-    runs-on: [self-hosted, "quarantine-${{ inputs.environment }}"]
-    steps:
-      - name: Checkout app repo
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ github.repository }}
-          ref: ${{ inputs.ref }}
-          path: app
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # NOTE: no step writes VITE_API_BASE into frontend/.env.production here
-      # either — see the matching note in deploy-app.yml for the full
-      # rationale. lazzaretto's frontend derives its API host from the page's
-      # own hostname at runtime, and for a PR sandbox that derivation is
-      # exactly what this step used to write:
-      #   pr-<n>-lazzaretto.dev.quarantine.al
-      #     => pr-<n>-lazzaretto-api.dev.quarantine.al
-      # Dropping it keeps this reusable workflow free of a lazzaretto-specific
-      # special case, and keeps PR sandboxes on the same code path as every
-      # other deployment rather than a build-time one nothing else uses.
-      #
-      # BUILD_SHA is worth passing here even though a sandbox is disposable:
-      # the whole point of one is deciding whether the commit under review
-      # behaves, and a reviewer who has pushed twice needs to know which push
-      # they are looking at. The `pr-<n>` image tag cannot tell them — it is
-      # reassigned by every push to the branch.
-      - name: Build and push PR-tagged images
-        uses: QuarantineAl/.github/.github/actions/build-push-images@main
-        with:
-          app: ${{ inputs.app }}
-          images: ${{ inputs.images }}
-          build_sha: ${{ inputs.ref }}
-          tags: pr-${{ inputs.pr_number }}
-
-      # Data-driven, not app-name-driven: any future PR-sandboxed app that
-      # sets needs_oidc: true in its catalog entry picks up every step below
-      # automatically, with no edit here.
-      - name: Check whether this app needs OIDC
-        id: oidc
-        working-directory: ${{ env.QUARANTINE_REPO_PATH }}
-        run: |
-          # The host's platform checkout is used as it is: only a platform
-          # deploy updates it (see deploy-app.yml).
-          # An organization's own apps live in catalog.org.yaml, next to
-          # the shared ones in catalog.yaml. Read both when the second exists.
-          catalogs=(catalog.yaml)
-          [ -f catalog.org.yaml ] && catalogs+=(catalog.org.yaml)
-          needs_oidc="$(yq eval-all '.apps[] | select(.name == "${{ inputs.app }}") | .needs_oidc' "${catalogs[@]}")"
-          echo "needs_oidc=${needs_oidc}" >> "$GITHUB_OUTPUT"
-
-      # bin/quarantine requires sops/age-keygen/yq on whatever machine runs
-      # it. install.sh puts those on the VM itself, but this step runs
-      # *inside* the ephemeral runner container (a bare myoung34/github-
-      # runner image), which starts bare every job — see deploy-app.yml's
-      # identical step for the checksum/version source of truth; keep both
-      # in lockstep.
-      - name: Install quarantine CLI dependencies
-        if: steps.oidc.outputs.needs_oidc == 'true'
-        uses: QuarantineAl/.github/.github/actions/install-quarantine-deps@main
-
-      - name: Bring up the sandbox
-        working-directory: ${{ env.QUARANTINE_REPO_PATH }}
-        env:
-          BASE_DOMAIN: ${{ inputs.environment == 'dev' && 'dev.quarantine.al' || 'quarantine.al' }}
-        run: |
-          export SUBDOMAIN="pr-${{ inputs.pr_number }}-${{ inputs.app }}"
-          export DOMAIN="${BASE_DOMAIN}"
-          # Matches bin/quarantine's own <name> -> <APP>_VERSION convention
-          # (tr '[:lower:]-' '[:upper:]_') — the compose fragment's
-          # ${LAZZARETTO_VERSION:-CHANGEME} is uppercase and interpolation
-          # is case-sensitive, so a lowercase export here would silently
-          # fall through to the CHANGEME placeholder image tag instead.
-          version_var="$(printf '%s' "${{ inputs.app }}" | tr '[:lower:]-' '[:upper:]_')_VERSION"
-          export "${version_var}=pr-${{ inputs.pr_number }}"
-
-          compose_files=(-f "apps/first-party/${{ inputs.app }}/compose.yaml")
-          if [[ "${{ steps.oidc.outputs.needs_oidc }}" == "true" ]]; then
-            # Same project, second file: this PR's own oauth2-proxy-<app>
-            # instance (SUBDOMAIN-templated) comes up and tears down
-            # together with the app's own containers, scoped to the same
-            # `--project-name`.
-            # Newer core releases no longer ship this file: add it only
-            # when the checkout has it.
-            if [ -f infra/edge/oauth2-proxy/compose.yaml ]; then
-              compose_files+=(-f "infra/edge/oauth2-proxy/compose.yaml")
-            fi
-          fi
-
-          # --env-file: without it, ${OIDC_CLIENT_ID_<APP>}/${OIDC_CLIENT_SECRET_<APP>}/
-          # ${OAUTH2_PROXY_COOKIE_SECRET} in infra/edge/oauth2-proxy/compose.yaml
-          # all resolve to blank strings (docker compose only substitutes from
-          # the calling shell's own exported vars otherwise, and this step only
-          # exports SUBDOMAIN/DOMAIN/<APP>_VERSION above) — confirmed live: the
-          # sandbox's own oauth2-proxy-<subdomain> instance crash-looped with
-          # "missing setting: cookie-secret ... client-id ... client-secret",
-          # which was never caught before since no PR sandbox had needs_oidc:
-          # true until Lazzaretto. Update: the claim this used to make here —
-          # that deploy-app.yml's persistent-deployment path never hits this
-          # because it only brings up the app's own compose.yaml — turned out
-          # to be time-bound, not structural: it held only as long as no app's
-          # OWN compose.yaml referenced an OIDC-sourced var directly. The first
-          # time one did (lazzaretto pinning its own token audience to
-          # OIDC_CLIENT_ID_LAZZARETTO, not just the oauth2-proxy sidecar
-          # consuming it), deploy-app.yml crash-looped the exact same way —
-          # confirmed live, same error shape. deploy-app.yml now carries this
-          # same --env-file flag for that reason.
-          docker compose \
-            --project-name "pr-${{ inputs.pr_number }}-${{ inputs.app }}" \
-            --env-file "environments/${{ inputs.environment }}/.env" \
-            "${compose_files[@]}" \
-            --profile "${{ inputs.app }}" \
-            up -d
-
-      - name: Register this PR's OIDC redirect URI
-        if: steps.oidc.outputs.needs_oidc == 'true'
-        working-directory: ${{ env.QUARANTINE_REPO_PATH }}
-        env:
-          QUARANTINE_CONFIG_FILE: /opt/quarantine/quarantine.yaml
-          BASE_DOMAIN: ${{ inputs.environment == 'dev' && 'dev.quarantine.al' || 'quarantine.al' }}
-        run: |
-          ./bin/quarantine app add-redirect "${{ inputs.app }}" \
-            "https://pr-${{ inputs.pr_number }}-${{ inputs.app }}.${BASE_DOMAIN}/oauth2/callback"
-
-      - name: Comment preview URL on the PR
-        uses: actions/github-script@v9
-        env:
-          BASE_DOMAIN: ${{ inputs.environment == 'dev' && 'dev.quarantine.al' || 'quarantine.al' }}
-        with:
-          script: |
-            // Update our earlier preview comment instead of adding a new one on every push.
-            const marker = '<!-- pr-preview -->';
-            const target = { owner: 'QuarantineAl', repo: '${{ inputs.app }}', issue_number: ${{ inputs.pr_number }} };
-            const body = `${marker}\nPreview: https://pr-${{ inputs.pr_number }}-${{ inputs.app }}.${process.env.BASE_DOMAIN}`;
-            const comments = await github.paginate(github.rest.issues.listComments, target);
-            const mine = comments.find(c => c.body?.startsWith(marker));
-            if (mine) {
-              await github.rest.issues.updateComment({ owner: target.owner, repo: target.repo, comment_id: mine.id, body });
-            } else {
-              await github.rest.issues.createComment({ ...target, body });
-            }
+    uses: QuarantineAl/platform/.github/workflows/pr-sandbox-up.yml@63a32d1c7cb567880dbba75e8244caf2a6ee6b37 # v1.8.0
+    with:
+      app: ${{ inputs.app }}
+      environment: ${{ inputs.environment }}
+      pr_number: ${{ inputs.pr_number }}
+      ref: ${{ inputs.ref }}
+      images: ${{ inputs.images }}
