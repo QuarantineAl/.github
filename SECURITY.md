@@ -16,7 +16,7 @@ If you're not sure which repository the problem belongs to, report it on [platfo
 
 ## Supported versions
 
-quarantine is in early development and has no tagged releases yet. Fixes go to `main`; run `quarantine upgrade` to pick them up.
+The platform is released as `vX.Y.Z` tags, and fixes go into the next release. Only the newest release is supported. To take a fix, take that release: change the pin in your `quarantine.yaml` ([Upgrade](https://github.com/QuarantineAl/platform/blob/main/docs/site/guides/organizations/pinned.md#upgrade)), or merge its tag if your repository still holds the platform's files ([Take a platform update](https://github.com/QuarantineAl/platform/blob/main/docs/site/guides/organizations/upgrade.md)).
 
 ## Scope
 
