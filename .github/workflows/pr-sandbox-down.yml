@@ -6,9 +6,10 @@ name: PR sandbox down (reusable)
 # workflow runs `quarantine sandbox down` on the server's runner, which
 # deletes the preview's containers and volumes, then its sign-in redirect.
 #
-# The version in `uses:` below must match core.version in
+# `uses:` below pins the platform by commit, with the version in a comment
+# after it. They must match core.commit and core.version in
 # QuarantineAl/platform-quarantine's quarantine.yaml. When the servers move
-# to a new platform release, change it here too.
+# to a new platform release, change the commit and the comment together.
 
 on:
   workflow_call:
@@ -26,7 +27,7 @@ on:
 
 jobs:
   down:
-    uses: QuarantineAl/platform/.github/workflows/pr-sandbox-down.yml@v1.8.0
+    uses: QuarantineAl/platform/.github/workflows/pr-sandbox-down.yml@63a32d1c7cb567880dbba75e8244caf2a6ee6b37 # v1.8.0
     with:
       app: ${{ inputs.app }}
       environment: ${{ inputs.environment }}

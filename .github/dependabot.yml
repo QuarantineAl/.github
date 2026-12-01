@@ -9,8 +9,10 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-    # The platform's workflows must stay at the release the servers run
-    # (core.version in platform-quarantine's quarantine.yaml). Bump them by
-    # hand when the servers move, not when a new tag appears.
+    # The platform's workflows are pinned by commit (with a # v<version>
+    # comment) to the release the servers run: core.commit and core.version
+    # in platform-quarantine's quarantine.yaml. Dependabot would bump that
+    # pin on every new tag, so it is left alone here and bumped by hand when
+    # the servers move.
     ignore:
       - dependency-name: "QuarantineAl/platform*"

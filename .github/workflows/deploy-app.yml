@@ -6,9 +6,10 @@ name: Deploy app (reusable)
 # images (ghcr.io/quarantineal/<app>-<name>, tagged <environment> and
 # <ref>), then runs `quarantine app deploy` on the server's runner.
 #
-# The version in `uses:` below must match core.version in
+# `uses:` below pins the platform by commit, with the version in a comment
+# after it. They must match core.commit and core.version in
 # QuarantineAl/platform-quarantine's quarantine.yaml. When the servers move
-# to a new platform release, change it here too.
+# to a new platform release, change the commit and the comment together.
 #
 # This file stays so app repos keep calling the same path with the same
 # inputs. The one default that differs from the platform's is `images`:
@@ -67,7 +68,7 @@ on:
 # It must grant packages: write, and contents: write for create_release.
 jobs:
   deploy:
-    uses: QuarantineAl/platform/.github/workflows/deploy-app.yml@v1.8.0
+    uses: QuarantineAl/platform/.github/workflows/deploy-app.yml@63a32d1c7cb567880dbba75e8244caf2a6ee6b37 # v1.8.0
     with:
       app: ${{ inputs.app }}
       environment: ${{ inputs.environment }}

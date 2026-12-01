@@ -12,6 +12,8 @@ Each of the three is a thin wrapper. It calls the workflow of the same name in [
 
 The platform's workflows run on the org's self-hosted runners. Each environment has its own pool: `[self-hosted, quarantine-dev]` and `[self-hosted, quarantine-prod]`. On the server they run the `quarantine` command of the release in `/opt/quarantine/core/current` (`quarantine app deploy`, `quarantine sandbox up` and `down`). That command reads the org's files in `/opt/quarantine/org`, so the app must already be in the catalog (`catalog.org.yaml` for the org's own apps). Never call them for untrusted or fork-PR code.
 
+A deploy edits `/opt/quarantine/org/environments/<env>/manifest.yaml` only when the app is not yet listed there with `version: <env>`. If it does, the job prints a warning: commit that change to platform-quarantine through a pull request before the next platform deploy, which refuses to run with uncommitted changes there.
+
 | Workflow | When to call it | What it does |
 |---|---|---|
 | [`deploy-app.yml`](.github/workflows/deploy-app.yml) | After a merge to a deploy branch | Builds the app's images, pushes them to GHCR tagged with the environment and the commit SHA, and brings the app up pinned to that SHA. Optionally rolls per-tenant instances (`upgrade_tenants`) and publishes a CalVer release on the calling repo (`create_release`). |
@@ -40,4 +42,4 @@ See platform's [`docs/runners-and-sandboxing.md`](https://github.com/QuarantineA
 
 Callers pin `@main`, so a merge here takes effect on every caller's next run. Test a change by pointing one caller at your branch (`@your-branch`) first.
 
-What the workflows do lives in the platform, not here. To change it, change the platform and take its next release. The version in each `uses: QuarantineAl/platform/...@v<version>` line must match `core.version` in QuarantineAl/platform-quarantine's `quarantine.yaml`. When the servers move to a new release, update all three files here to the same version.
+What the workflows do lives in the platform, not here. To change it, change the platform and take its next release. Each `uses: QuarantineAl/platform/...@<commit> # v<version>` line pins the platform by commit, with the version in a comment. Both must match `core.commit` and `core.version` in QuarantineAl/platform-quarantine's `quarantine.yaml`. When the servers move to a new release, change the commit and the comment together in all three files.
