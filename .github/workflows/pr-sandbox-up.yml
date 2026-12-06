@@ -42,7 +42,7 @@ on:
 # It must grant packages: write and pull-requests: write (for the comment).
 jobs:
   up:
-    uses: QuarantineAl/platform/.github/workflows/pr-sandbox-up.yml@51b7a63dc278119ced99f0a1f5f69e5571fb0028 # v1.10.1
+    uses: QuarantineAl/platform/.github/workflows/pr-sandbox-up.yml@d9ef377269939de0b9958725f2214cfdf7af3fc5 # v1.10.2
     with:
       app: ${{ inputs.app }}
       environment: ${{ inputs.environment }}
