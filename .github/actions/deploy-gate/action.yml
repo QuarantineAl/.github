@@ -1,0 +1,137 @@
+name: Deploy gate
+description: >-
+  Run first in a deploy workflow. Finds the pull request the pushed commit
+  was merged from and tells the workflow whether CI still has to run:
+  it does not when that exact code already passed CI on the pull request.
+  Optionally refuses to deploy a commit pushed straight to the branch.
+
+# Why this exists: a deploy used to run the whole CI again after every
+# merge, on code that had just passed it on the pull request. That doubled
+# the GitHub Actions minutes of every merged change.
+#
+# When CI is skipped. Only when all of these hold:
+#   - the pushed commit is the merge of a pull request into `branch`;
+#   - its tree (the files, byte for byte) is the same as the pull request's
+#     head commit, which is true when the PR was up to date with the branch
+#     when it was merged (squash or merge commit alike);
+#   - a run of `ci-workflow` on that head commit finished with every job
+#     green (a run whose jobs were skipped, e.g. on a draft, doesn't count).
+# Anything else (another PR merged in between, CI never ran because of
+# [skip ci], a red or cancelled run) returns ci-needed=true, so the deploy
+# runs CI as before. The check can only ever skip a CI run whose result is
+# already known.
+#
+# Needs no checkout. The token needs pull-requests: read and actions: read.
+#
+#   jobs:
+#     gate:
+#       runs-on: ubuntu-latest
+#       timeout-minutes: 5
+#       outputs:
+#         ci-needed: ${{ steps.gate.outputs.ci-needed }}
+#       steps:
+#         - id: gate
+#           uses: QuarantineAl/.github/.github/actions/deploy-gate@main
+#           with:
+#             branch: develop
+#             require-merged-pr: "true"
+#     ci:
+#       needs: gate
+#       if: needs.gate.outputs.ci-needed == 'true'
+#       uses: ./.github/workflows/ci.yml
+#     deploy:
+#       needs: [gate, ci]
+#       if: ${{ !cancelled() && needs.gate.result == 'success' && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
+#       ...
+
+inputs:
+  branch:
+    description: The branch the push went to (develop, main)
+    required: true
+  ci-workflow:
+    description: File name of the CI workflow that runs on pull requests
+    required: false
+    default: ci.yml
+  require-merged-pr:
+    description: >-
+      "true" fails the gate (so nothing deploys) when the commit was pushed
+      straight to the branch instead of merged from a pull request
+    required: false
+    default: "false"
+  token:
+    description: Token with pull-requests read and actions read
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  ci-needed:
+    description: '"true" when CI has to run before deploying, "false" when this exact code already passed it'
+    value: ${{ steps.gate.outputs.ci-needed }}
+  pr:
+    description: Number of the pull request the commit was merged from (empty for a direct push)
+    value: ${{ steps.gate.outputs.pr }}
+
+runs:
+  using: composite
+  steps:
+    - id: gate
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ github.repository }}
+        SHA: ${{ github.sha }}
+        BRANCH: ${{ inputs.branch }}
+        CI_WORKFLOW: ${{ inputs.ci-workflow }}
+        REQUIRE_PR: ${{ inputs.require-merged-pr }}
+      run: |
+        set -euo pipefail
+        out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+
+        # Right after a merge GitHub can take a few seconds to link the
+        # commit to its pull request, so try a few times.
+        # Prints "<number> <head sha>", or nothing.
+        found=""
+        for attempt in 1 2 3 4 5; do
+          found="$(gh api "repos/${REPO}/commits/${SHA}/pulls" --jq \
+            "[.[] | select(.merged_at != null and .merge_commit_sha == \"${SHA}\" and .base.ref == \"${BRANCH}\")][0] // empty | \"\\(.number) \\(.head.sha)\"")"
+          [[ -n "$found" ]] && break
+          [[ "$attempt" -lt 5 ]] && sleep 6
+        done
+
+        if [[ -z "$found" ]]; then
+          out pr ""
+          out ci-needed true
+          if [[ "$REQUIRE_PR" == "true" ]]; then
+            echo "::error::${SHA} was pushed straight to ${BRANCH}, not merged from a pull request. Not deploying. Open a PR instead."
+            exit 1
+          fi
+          echo "${SHA} is not the merge of a pull request into ${BRANCH}: CI runs."
+          exit 0
+        fi
+
+        read -r pr head <<<"$found"
+        out pr "$pr"
+        echo "${SHA} is the merge of PR #${pr} (head ${head}) into ${BRANCH}."
+
+        tree_of() { gh api "repos/${REPO}/git/commits/$1" --jq .tree.sha; }
+        if [[ "$(tree_of "$SHA")" != "$(tree_of "$head")" ]]; then
+          echo "The merged code differs from the PR's head (the PR was behind ${BRANCH}): CI runs."
+          out ci-needed true
+          exit 0
+        fi
+
+        # A run counts only if it has jobs and every one of them succeeded.
+        runs="$(gh api "repos/${REPO}/actions/workflows/${CI_WORKFLOW}/runs?head_sha=${head}&status=completed&per_page=20" \
+          --jq '.workflow_runs[] | select(.conclusion == "success") | .id' || true)"
+        for run in $runs; do
+          if gh api "repos/${REPO}/actions/runs/${run}/jobs?per_page=100" \
+               --jq '(.jobs | length) > 0 and all(.jobs[]; .conclusion == "success")' | grep -qx true; then
+            echo "CI run ${run} already passed on exactly this code: CI is skipped."
+            echo "::notice::CI skipped: the same code passed CI on PR #${pr} (run ${run})."
+            out ci-needed false
+            exit 0
+          fi
+        done
+
+        echo "No fully green ${CI_WORKFLOW} run on ${head}: CI runs."
+        out ci-needed true
