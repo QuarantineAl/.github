@@ -38,6 +38,12 @@ By default `deploy-app.yml` and `pr-sandbox-up.yml` build two images, `backend` 
 
 See platform's [`docs/runners-and-sandboxing.md`](https://github.com/QuarantineAl/platform/blob/main/docs/runners-and-sandboxing.md) for the full runner and sandbox model.
 
+## Deploy gate
+
+[`actions/deploy-gate`](.github/actions/deploy-gate/action.yml) is the first job of an app's deploy workflow. It finds the pull request the pushed commit was merged from and returns `ci-needed`. That is `false` only when the merged code is byte-for-byte the PR's head commit (same git tree) and a run of the app's CI on that commit passed with every job green. The deploy then goes straight to `deploy-app.yml` instead of running the same CI a second time. In every other case (the PR was behind the branch, CI was skipped with `[skip ci]`, the run was red or cancelled) CI runs as before.
+
+With `require-merged-pr: "true"` it also refuses to deploy a commit pushed straight to the branch, which GitHub's free plan can't block on private repos. The usage is in the comment at the top of `action.yml`.
+
 ## Changing a workflow
 
 Callers pin `@main`, so a merge here takes effect on every caller's next run. Test a change by pointing one caller at your branch (`@your-branch`) first.
