@@ -87,12 +87,26 @@ runs:
         set -euo pipefail
         out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
 
+        # gh api, retried: a passing GitHub error (a 502, a timeout) must not
+        # stop a deploy. Gives up after four tries, ~30 s in all.
+        api() {
+          local try result
+          for try in 1 2 3 4; do
+            if result="$(gh api "$@")"; then
+              printf '%s\n' "$result"
+              return 0
+            fi
+            [[ "$try" -lt 4 ]] && { echo "gh api $1 failed (try ${try}/4), retrying" >&2; sleep $((try * 5)); }
+          done
+          return 1
+        }
+
         # Right after a merge GitHub can take a few seconds to link the
         # commit to its pull request, so try a few times.
         # Prints "<number> <head sha>", or nothing.
         found=""
         for attempt in 1 2 3 4 5; do
-          found="$(gh api "repos/${REPO}/commits/${SHA}/pulls" --jq \
+          found="$(api "repos/${REPO}/commits/${SHA}/pulls" --jq \
             "[.[] | select(.merged_at != null and .merge_commit_sha == \"${SHA}\" and .base.ref == \"${BRANCH}\")][0] // empty | \"\\(.number) \\(.head.sha)\"")"
           [[ -n "$found" ]] && break
           [[ "$attempt" -lt 5 ]] && sleep 6
@@ -113,7 +127,7 @@ runs:
         out pr "$pr"
         echo "${SHA} is the merge of PR #${pr} (head ${head}) into ${BRANCH}."
 
-        tree_of() { gh api "repos/${REPO}/git/commits/$1" --jq .tree.sha; }
+        tree_of() { api "repos/${REPO}/git/commits/$1" --jq .tree.sha; }
         if [[ "$(tree_of "$SHA")" != "$(tree_of "$head")" ]]; then
           echo "The merged code differs from the PR's head (the PR was behind ${BRANCH}): CI runs."
           out ci-needed true
@@ -121,10 +135,10 @@ runs:
         fi
 
         # A run counts only if it has jobs and every one of them succeeded.
-        runs="$(gh api "repos/${REPO}/actions/workflows/${CI_WORKFLOW}/runs?head_sha=${head}&status=completed&per_page=20" \
+        runs="$(api "repos/${REPO}/actions/workflows/${CI_WORKFLOW}/runs?head_sha=${head}&status=completed&per_page=20" \
           --jq '.workflow_runs[] | select(.conclusion == "success") | .id' || true)"
         for run in $runs; do
-          if gh api "repos/${REPO}/actions/runs/${run}/jobs?per_page=100" \
+          if api "repos/${REPO}/actions/runs/${run}/jobs?per_page=100" \
                --jq '(.jobs | length) > 0 and all(.jobs[]; .conclusion == "success")' | grep -qx true; then
             echo "CI run ${run} already passed on exactly this code: CI is skipped."
             echo "::notice::CI skipped: the same code passed CI on PR #${pr} (run ${run})."
