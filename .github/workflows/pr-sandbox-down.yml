@@ -27,7 +27,7 @@ on:
 
 jobs:
   down:
-    uses: QuarantineAl/platform/.github/workflows/pr-sandbox-down.yml@5cb6ae5c2044e904a62460a234f3b1fb50fb495c # v1.12.1
+    uses: QuarantineAl/platform/.github/workflows/pr-sandbox-down.yml@11b7c2be6b6ab155445f87b846fbb660e17b0a8a # v1.12.2
     with:
       app: ${{ inputs.app }}
       environment: ${{ inputs.environment }}
