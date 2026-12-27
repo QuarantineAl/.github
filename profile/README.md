@@ -41,7 +41,7 @@ Setting it up for your own organization, with a private repository and your own 
 | Identity & SSO | **Zitadel** + oauth2-proxy | Single sign-on for every service, even ones without native OIDC |
 | Database | **PostgreSQL** (shared) | One instance, many databases |
 | File storage | **Garage** (S3-compatible) | Any app gets its own bucket by asking for one |
-| Backups | **restic**, via `quarantine backup` | Nightly and encrypted, sent off the server; restore a whole volume or a single file |
+| Backups | **restic**, via `quarantine backup` | Nightly and encrypted, sent off the server; restore a volume, a database or a single file, checked by a monthly drill |
 | Observability | **SigNoz** + OpenTelemetry | Traces, metrics and logs in one place, switched on per environment |
 | Deployments | **GitHub Actions** on self-hosted runners | Merge to deploy; every PR can get its own sandbox |
 | Secrets | **SOPS + age** | Encrypted secrets, committed safely, one key per environment |
@@ -51,7 +51,7 @@ Setting it up for your own organization, with a private repository and your own 
 | Product | What it does |
 |---|---|
 | **Lazzaretto** | Runs coding agents and LLMs from a browser, each session sealed in its own workspace |
-| **toolkit** | Shared design system: `@quarantineal/ui`, `icons`, `design-tokens` |
+| **toolkit** | Shared design system: `@quarantineal/ui`, `icons`, `design-tokens`, `maps`, `hotspot-canvas` |
 
 ## Principles
 
