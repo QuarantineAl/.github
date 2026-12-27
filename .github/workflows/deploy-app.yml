@@ -68,7 +68,7 @@ on:
 # It must grant packages: write, and contents: write for create_release.
 jobs:
   deploy:
-    uses: QuarantineAl/platform/.github/workflows/deploy-app.yml@11b7c2be6b6ab155445f87b846fbb660e17b0a8a # v1.12.2
+    uses: QuarantineAl/platform/.github/workflows/deploy-app.yml@5fd5c580d4b8f4564ebcea4099d6592310dfde78 # v1.20.1
     with:
       app: ${{ inputs.app }}
       environment: ${{ inputs.environment }}
