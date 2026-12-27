@@ -16,6 +16,10 @@
   <a href="https://github.com/QuarantineAl/.github/blob/main/CONTRIBUTING.md">Contributing</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/QuarantineAl/platform/releases/latest"><img src="https://img.shields.io/github/v/release/QuarantineAl/platform?label=platform&amp;color=555" alt="Latest platform release"></a>
+</p>
+
 ---
 
 ## Quickstart
