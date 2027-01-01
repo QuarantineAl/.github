@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <strong>Self-hosted infrastructure that gets out of your way.</strong><br/>
-  An open-source platform that stands up a production-grade stack on your own server in three commands, and the products we build on top of it.
+  <strong>Everything your apps need, on a server you own.</strong><br/>
+  Free, open-source software for a Linux server. It gives your apps a secure address, one login and a database, and one web page to manage it all. Our own products run on it.
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 ## Quickstart
 
-Three commands, not thirty. On a Debian or Ubuntu host with a domain on Cloudflare DNS:
+On a Debian or Ubuntu server with a domain on Cloudflare DNS:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/QuarantineAl/platform/main/install.sh | sudo bash
@@ -40,34 +40,36 @@ Setting it up for your own organization, with a private repository and your own 
 
 | Layer | Tool | Why |
 |---|---|---|
-| Orchestration | **Docker Compose v2** | Simple, portable, no cluster overhead |
-| Reverse proxy | **Traefik v3** | Automatic TLS, label-based routing |
-| Identity & SSO | **Zitadel** + oauth2-proxy | Single sign-on for every service, even ones without native OIDC |
-| Database | **PostgreSQL** (shared) | One instance, many databases |
+| Orchestration | **Docker Compose v2** | Everything runs on one server, without Kubernetes |
+| Reverse proxy | **Traefik v3** | Gives every app its own https:// address |
+| Identity & SSO | **Zitadel** + oauth2-proxy | One account opens every app, even apps with no login of their own |
+| Database | **PostgreSQL** (shared) | One database server; each app gets its own database |
 | File storage | **Garage** (S3-compatible) | Any app gets its own bucket by asking for one |
-| Panel | [**panel**](https://github.com/QuarantineAl/panel) | One page with a live map of every server: what runs, what needs attention and why |
-| Backups | **restic**, via `quarantine backup` | Nightly and encrypted, sent off the server; restore a volume, a database or a single file, checked by a monthly drill |
-| Observability | **SigNoz** + OpenTelemetry | Traces, metrics and logs in one place, switched on per environment |
-| Deployments | **GitHub Actions** on self-hosted runners | Merge to deploy; every PR can get its own sandbox |
-| Secrets | **SOPS + age** | Encrypted secrets, committed safely, one key per environment |
+| Panel | [**panel**](https://github.com/QuarantineAl/panel) | One page for every server: a live map of what runs and what needs attention, turning apps on and off, people and roles, settings and secrets. Every change is a commit you can undo |
+| VPN | **WireGuard**, with [**vpn-ui**](https://github.com/QuarantineAl/vpn-ui) | Private access for laptops and phones, switched on per environment |
+| Backups | **restic**, via `quarantine backup` | Nightly and encrypted, sent off the server; restore a volume, a database or a single file, checked by a monthly drill. Postgres can also go back to a point in time |
+| Notifications | [**notify**](https://github.com/QuarantineAl/notify) (early) | One service for every app: bell, live updates, phone push and email |
+| Observability | **SigNoz** + OpenTelemetry | Errors, slow requests and logs in one place, when you switch it on |
+| Deployments | **GitHub Actions** on self-hosted runners | Merged code goes live; every pull request can get a temporary copy to test |
+| Secrets | **SOPS + age** | Passwords and API keys, saved only in encrypted form |
 
 ## Built on quarantine
 
 | Product | What it does |
 |---|---|
-| **Lazzaretto** | Runs coding agents and LLMs from a browser, each session sealed in its own workspace |
-| **toolkit** | Shared design system: `@quarantineal/ui`, `icons`, `design-tokens`, `maps`, `hotspot-canvas` |
+| **Lazzaretto** | Work with AI coding assistants such as Claude Code from your browser. Not public yet; an iPhone and Android app is being tested |
+| **toolkit** | The buttons, icons, colors and maps our web and phone apps share |
 
 ## Principles
 
-- **Three commands, not thirty.** Onboarding is measured in minutes.
-- **Convention over configuration.** Sensible defaults everywhere; override only when you need to.
-- **Your hardware, your data.** No vendor lock-in, no phoning home.
-- **Production-grade by default.** TLS, SSO and observability are the baseline, not add-ons.
+- **Quick to try.** Three commands on a spare server.
+- **Works without much setup.** The defaults are usable as they are. Change them only if you need to.
+- **Your data stays with you.** It runs on your servers and sends nothing back to us.
+- **The basics come first.** HTTPS, sign-in and a database are on from the first start. Backups and monitoring can be switched on.
 
 ## Status
 
-Early development, built in the open. The platform runs our own dev and prod environments today. Follow along or open an issue.
+Still early. We already run our own test and live servers on it. If something breaks for you, please open an issue.
 
 ## Contributing
 
